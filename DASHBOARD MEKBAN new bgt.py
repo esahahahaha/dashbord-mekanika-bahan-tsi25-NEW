@@ -619,7 +619,7 @@ import streamlit as st
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-st.set_page_config(page_title="Dashboard Mekanika Bahan", layout="wide", page_icon="🏗️")
+st.set_page_config(page_title="Dashboard Mekanika Bahan", layout="wide")
 
 JENIS = {1: "Persegi", 2: "Balok I", 3: "Balok T",
          4: "Komposit 2 Lapis (Transformasi)",
@@ -704,9 +704,39 @@ else:
             num("Tebal dinding t (mm)", 8)]
 
 DEF_M = {1: 100, 2: 150, 3: 50, 4: 10, 5: 200, 6: 60}
-st.sidebar.subheader("Beban")
-M_kNm = num("Momen rencana Mu (kN·m)" if jenis == 5 else "Momen lentur M (kN·m)",
-            DEF_M[jenis], 0.001, 5.0, tag="M")
+KM = f"{K}_M"
+st.session_state.setdefault(KM, float(DEF_M[jenis]))
+
+
+def set_momen(v):
+    st.session_state[KM] = max(0.001, float(v))
+
+
+def kali_momen(f):
+    set_momen(st.session_state[KM] * f)
+
+
+def ke_momen_izin():
+    v = st.session_state.get(f"{K}_izin", float("inf"))
+    if math.isfinite(v):
+        set_momen(math.floor(v * 1000) / 1000)
+
+
+st.markdown("""<style>
+.stButton button, .stDownloadButton button {border-radius: 999px; transition: transform .15s;}
+.stButton button:hover, .stDownloadButton button:hover {transform: translateY(-1px);}
+</style>""", unsafe_allow_html=True)
+st.title("Dashboard Mekanika Bahan")
+st.caption(f"Penampang: **{JENIS[jenis]}** · Standar: SNI 1729 / 2847 / 7973")
+
+with st.container(border=True):
+    k0, k1, k2, k3, k4 = st.columns([2, 1, 1, 1.3, 1], vertical_alignment="bottom")
+    M_kNm = float(k0.number_input("Momen rencana Mu (kN·m)" if jenis == 5 else "Momen lentur M (kN·m)",
+                                  min_value=0.001, step=5.0, key=KM))
+    k1.button("Kurangi 10%", on_click=kali_momen, args=(0.9,), width="stretch")
+    k2.button("Tambah 10%", on_click=kali_momen, args=(1.1,), width="stretch")
+    k3.button("Pakai momen izin", on_click=ke_momen_izin, width="stretch", type="primary")
+    k4.button("Atur ulang", on_click=set_momen, args=(DEF_M[jenis],), width="stretch")
 data.append(M_kNm)
 
 LABEL = {1: ["b", "h", "M"], 2: ["B", "H", "tf", "tw", "M"], 3: ["bf", "tf", "tw", "hw", "M"],
@@ -716,7 +746,7 @@ TIDAK_DISWEEP = {4: (2, 5), 5: (5, 7)}
 
 pesan = validasi(jenis, data)
 if pesan:
-    st.error(f"⚠️ {pesan}")
+    st.error(f"{pesan}")
     st.stop()
 
 
@@ -745,6 +775,7 @@ M = M_kNm * 1e6
 H = max(s["y1"] for s in R["segmen"])
 yb, Ix = R["yb"], R["Ix"]
 M_izin = M_kNm / S["dcr_maks"] if S["dcr_maks"] > 0 else float("inf")
+st.session_state[f"{K}_izin"] = M_izin
 
 
 # ------------------------------------------------------------------
@@ -960,16 +991,17 @@ def fig_rc(o, yp):
 # ------------------------------------------------------------------
 # INTERAKTIVITAS DIAGRAM
 # ------------------------------------------------------------------
-KONFIG = {"scrollZoom": True, "displaylogo": False,
+KONFIG = {"scrollZoom": False, "doubleClick": False, "displaylogo": False,
           "toImageButtonOptions": {"filename": "diagram_tegangan", "scale": 3},
-          "modeBarButtonsToAdd": ["drawline", "eraseshape"]}
+          "modeBarButtonsToRemove": ["zoom2d", "pan2d", "zoomIn2d", "zoomOut2d",
+                                     "autoScale2d", "resetScale2d", "select2d", "lasso2d"]}
 
 
-def haluskan(fig):
-    """Geser dengan drag, zoom dengan scroll, garis bantu mengikuti kursor."""
-    fig.update_layout(dragmode="pan", hoverlabel=dict(font_size=14))
-    fig.update_yaxes(showspikes=True, spikemode="across", spikesnap="cursor",
-                     spikethickness=1, spikedash="dot")
+def kunci(fig):
+    """Sumbu dikunci: diagram tidak bisa di-zoom atau digeser."""
+    fig.update_layout(dragmode=False, hoverlabel=dict(font_size=14))
+    fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
 
 
 def animasikan(fig):
@@ -994,7 +1026,7 @@ def animasikan(fig):
         height=700, margin=dict(t=120, b=110), legend=dict(y=1.08, yanchor="bottom"),
         updatemenus=[dict(type="buttons", x=0, y=-0.14, xanchor="left", yanchor="top",
                           showactive=False,
-                          buttons=[dict(label="▶ Animasi beban", method="animate",
+                          buttons=[dict(label="Animasi beban", method="animate",
                                         args=[None, dict(gerak, mode="immediate")])])],
         sliders=[dict(active=10, x=0.22, len=0.78, y=-0.11,
                       currentvalue=dict(prefix="Beban: "),
@@ -1006,14 +1038,10 @@ def animasikan(fig):
 # ------------------------------------------------------------------
 # TAMPILAN UTAMA
 # ------------------------------------------------------------------
-st.title("Dashboard Mekanika Bahan")
-st.caption(f"Penampang: **{JENIS[jenis]}** · Standar: SNI 1729 / 2847 / 7973 · "
-           "Arahkan kursor ke diagram untuk melihat nilai; gunakan toolbar untuk zoom & unduh PNG.")
-
 if S["aman"]:
-    st.success(f"✅ **AMAN** — DCR maks = {S['dcr_maks']:.3f} (≤ 1.000)")
+    st.success(f"**AMAN** — DCR maks = {S['dcr_maks']:.3f} (≤ 1.000)")
 else:
-    st.error(f"❌ **TIDAK AMAN** — DCR maks = {S['dcr_maks']:.3f} (> 1.000) atau ada pemeriksaan yang gagal")
+    st.error(f"**TIDAK AMAN** — DCR maks = {S['dcr_maks']:.3f} (> 1.000) atau ada pemeriksaan yang gagal")
 
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("DCR maks", f"{S['dcr_maks']:.3f}", border=True,
@@ -1026,7 +1054,7 @@ c4.metric("Luas A (mm²)", f"{R['A']:,.0f}", border=True)
 c5.metric("Ix (×10⁶ mm⁴)", f"{Ix / 1e6:,.2f}", border=True)
 st.progress(min(float(S["dcr_maks"]), 1.0), text=f"Kapasitas terpakai {S['dcr_maks']:.0%}")
 
-tab1, tab2, tab3, tab4 = st.tabs(["📈 Diagram", "🛡️ Status keamanan", "🎚️ Sensitivitas", "📋 Ringkasan & unduh"])
+tab1, tab2, tab3, tab4 = st.tabs(["Diagram", "Status keamanan", "Sensitivitas", "Ringkasan & unduh"])
 
 # ---------------------------- TAB 1 -------------------------------
 with tab1:
@@ -1038,31 +1066,41 @@ with tab1:
                  sk=a4.toggle("Sengkang (ilustrasi)", True) if jenis == 5 else False)
         yp = None
         if a5.toggle("Titik tinjau (serat)", False):
-            yp = st.slider("Posisi y dari sisi bawah (mm)", 0.0, float(H), float(H) / 2, step=float(H) / 200)
+            KY = f"{K}_yp"
+            st.session_state[KY] = min(st.session_state.get(KY, float(H) / 2), float(H))
+
+            def set_y(v):
+                st.session_state[KY] = float(v)
+
+            t0, t1, t2, t3 = st.columns([2, 1, 1, 1], vertical_alignment="bottom")
+            yp = t0.number_input("Posisi y dari sisi bawah (mm)", min_value=0.0, max_value=float(H),
+                                 step=float(H) / 20, key=KY)
+            t1.button("Serat bawah", on_click=set_y, args=(0.0,), width="stretch")
+            t2.button("Garis netral", on_click=set_y, args=(yb,), width="stretch")
+            t3.button("Serat atas", on_click=set_y, args=(H,), width="stretch")
     fig_utama = fig_rc(o, yp) if jenis == 5 else fig_lentur(o, yp)
-    haluskan(fig_utama)
+    kunci(fig_utama)
     if jenis != 5:
         animasikan(fig_utama)
     tampil(fig_utama, config=KONFIG)
-    st.caption("Scroll untuk zoom, drag untuk geser, klik dua kali untuk reset. "
-               "Klik legenda untuk menyembunyikan garis.")
+    st.caption("Klik nama pada legenda untuk menyembunyikan atau menampilkan garis.")
     if yp is not None:
         if jenis == 5:
             eps = -rc["ecu"] * (yp - rc["yb"]) / rc["c"]
             zona = "blok tekan Whitney" if yp >= rc["y_blok_bawah"] else ("zona tekan" if yp > rc["yb"] else "zona tarik")
-            st.info(f"📍 y = {yp:.1f} mm → regangan ε = **{eps:+.5f}** ({zona})")
+            st.info(f"y = {yp:.1f} mm → regangan ε = **{eps:+.5f}** ({zona})")
         else:
             sg, izin = tegangan_di(yp)
             ok = abs(sg) <= izin + 1e-9
-            st.info(f"📍 y = {yp:.1f} mm → σ = **{sg:+.2f} MPa** ({'tarik' if sg >= 0 else 'tekan'}), "
-                    f"izin = {izin:.2f} MPa, DCR = {abs(sg) / izin:.2f} → {'✅ OK' if ok else '❌ GAGAL'}")
+            st.info(f"y = {yp:.1f} mm → σ = **{sg:+.2f} MPa** ({'tarik' if sg >= 0 else 'tekan'}), "
+                    f"izin = {izin:.2f} MPa, DCR = {abs(sg) / izin:.2f} → {'OK' if ok else 'GAGAL'}")
 
 # ---------------------------- TAB 2 -------------------------------
 with tab2:
     st.subheader(f"Pemeriksaan [{R['allow']['metode']}]")
     df = pd.DataFrame([{"Komponen": it["komponen"], "Aktual": it["aktual"], "Izin / Batas": it["izin"],
                         "Satuan": it["satuan"], "DCR": min(it["dcr"], 99.0), "SF": min(it["sf"], 99.0),
-                        "Status": "✅ OK" if it["aman"] else "❌ GAGAL"} for it in S["detail"]])
+                        "Status": "OK" if it["aman"] else "GAGAL"} for it in S["detail"]])
     st.dataframe(df, hide_index=True,
                  column_config={"DCR": st.column_config.ProgressColumn("DCR", min_value=0.0, max_value=1.5, format="%.2f")})
     fb = go.Figure(go.Bar(x=df["DCR"], y=df["Komponen"], orientation="h",
@@ -1090,15 +1128,15 @@ with tab2:
                 if jarak < max(25.0, dia):
                     st.warning(f"Jarak bersih tulangan {nm} = {jarak:.1f} mm < {max(25.0, dia):g} mm")
 
-    with st.expander("⚖️ Verifikasi keseimbangan gaya & momen"):
+    with st.expander("Verifikasi keseimbangan gaya & momen"):
         baja = susun_baja(jenis, data)
         N_tot, M_tot, gaya = verifikasi(R["segmen"], M, yb, Ix, baja, rc=rc)
-        st.write(f"Gaya normal total (harus 0): `{N_tot:.3e} N` → {'✅ OK' if abs(N_tot) <= 1e-4 * gaya else '❌ TIDAK SEIMBANG'}")
+        st.write(f"Gaya normal total (harus 0): `{N_tot:.3e} N` → {'OK' if abs(N_tot) <= 1e-4 * gaya else 'TIDAK SEIMBANG'}")
         if jenis == 5:
             st.write(f"Mn = `{M_tot / 1e6:.3f} kN·m`, φMn = `{rc['phi_Mn'] / 1e6:.3f} kN·m`")
         else:
             st.write(f"Momen dari tegangan = `{M_tot / 1e6:.4f} kN·m` (input {M_kNm:.4f}) → "
-                     f"{'✅ OK' if math.isclose(M_tot, M, rel_tol=1e-4) else '❌ TIDAK SESUAI'}")
+                     f"{'OK' if math.isclose(M_tot, M, rel_tol=1e-4) else 'TIDAK SESUAI'}")
 
 # ---------------------------- TAB 3 -------------------------------
 with tab3:
@@ -1121,7 +1159,10 @@ with tab3:
     idxs = [i for i in range(len(data) - 1) if i not in TIDAK_DISWEEP.get(jenis, ())]
     p1, p2 = st.columns([1, 2])
     ip = p1.selectbox("Parameter yang divariasikan", idxs, format_func=lambda i: f"{LABEL[jenis][i]}  (saat ini {data[i]:g})")
-    lo, hi = p2.slider("Rentang (% dari nilai saat ini)", 20, 300, (50, 150))
+    q1, q2 = p2.columns(2)
+    lo = q1.number_input("Dari (% nilai saat ini)", 1, 1000, 50, 10)
+    hi = q2.number_input("Sampai (% nilai saat ini)", 1, 1000, 150, 10)
+    lo, hi = sorted((lo, hi))
     vals = np.linspace(data[ip] * lo / 100, data[ip] * hi / 100, 41)
     rows = []
     for v in vals:
@@ -1147,10 +1188,10 @@ with tab3:
     tampil(fs)
     aman_v = sw.loc[sw["aman"], "v"]
     if len(aman_v):
-        st.caption(f"🟢 Nilai {LABEL[jenis][ip]} yang memenuhi syarat dalam rentang ini: "
+        st.caption(f"Nilai {LABEL[jenis][ip]} yang memenuhi syarat dalam rentang ini: "
                    f"**{aman_v.min():.2f} – {aman_v.max():.2f}**")
     else:
-        st.caption("🔴 Tidak ada nilai dalam rentang ini yang memenuhi syarat — perlebar rentang.")
+        st.caption("Tidak ada nilai dalam rentang ini yang memenuhi syarat — perlebar rentang.")
 
 # ---------------------------- TAB 4 -------------------------------
 with tab4:
@@ -1171,7 +1212,7 @@ with tab4:
     dfr = pd.DataFrame({"Parameter": list(ring), "Nilai": [str(v) if isinstance(v, str) else f"{v:,.4f}" for v in ring.values()]})
     st.dataframe(dfr, hide_index=True)
     d1, d2 = st.columns(2)
-    d1.download_button("⬇️ Unduh ringkasan (CSV)", dfr.to_csv(index=False).encode("utf-8"),
+    d1.download_button("Unduh ringkasan (CSV)", dfr.to_csv(index=False).encode("utf-8"),
                        file_name="ringkasan_mekanika_bahan.csv", mime="text/csv")
-    d2.download_button("⬇️ Unduh diagram interaktif (HTML)", fig_utama.to_html(include_plotlyjs="cdn").encode("utf-8"),
+    d2.download_button("Unduh diagram interaktif (HTML)", fig_utama.to_html(include_plotlyjs="cdn").encode("utf-8"),
                        file_name="diagram_tegangan.html", mime="text/html")
