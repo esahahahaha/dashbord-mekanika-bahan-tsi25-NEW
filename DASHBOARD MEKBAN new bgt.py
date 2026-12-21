@@ -893,7 +893,9 @@ def fig_lentur(o, yp):
                                  textposition="top center", marker=dict(size=12, color="orange",
                                  line=dict(color="black", width=1)), name="Titik tinjau"), row=1, col=2)
 
-    fig.update_xaxes(range=[-Bmax * 0.7, Bmax * 0.7], row=1, col=1, title="Lebar (mm)")
+    fig.update_xaxes(range=[-Bmax * 0.7, Bmax * 0.7], row=1, col=1, title="Lebar (mm)",
+                     tickmode="array", tickvals=[-Bmax / 2, 0, Bmax / 2],
+                     ticktext=[f"{-Bmax / 2:g}", "0", f"{Bmax / 2:g}"])
     fig.update_xaxes(range=[-1.6 * smax, 1.6 * smax], row=1, col=2, zeroline=True,
                      zerolinewidth=1.5, zerolinecolor="black", title="σ lentur (MPa)  [+ tarik, − tekan]")
     fig.update_yaxes(range=[-0.05 * H, 1.1 * H], title="y dari sisi bawah (mm)", row=1, col=1)
@@ -979,7 +981,9 @@ def fig_rc(o, yp):
     if yp is not None:
         for cc in (1, 2, 3):
             fig.add_hline(y=yp, line=dict(color="orange", dash="dot", width=2), row=1, col=cc)
-    fig.update_xaxes(range=[-b * 0.7, b * 0.7], scaleanchor="y", scaleratio=1, row=1, col=1)
+    fig.update_xaxes(range=[-b * 0.7, b * 0.7], scaleanchor="y", scaleratio=1, row=1, col=1,
+                     tickmode="array", tickvals=[-b / 2, 0, b / 2],
+                     ticktext=[f"{-b / 2:g}", "0", f"{b / 2:g}"])
     fig.update_xaxes(range=[-emax, emax], zeroline=True, zerolinecolor="black", title="ε [+ tarik, − tekan]", row=1, col=2)
     fig.update_xaxes(range=[-1.7 * smx, 1.7 * smx], zeroline=True, zerolinecolor="black", title="σ (MPa)", row=1, col=3)
     fig.update_yaxes(range=[-0.05 * h, 1.1 * h], title="y dari sisi bawah (mm)", row=1, col=1)
