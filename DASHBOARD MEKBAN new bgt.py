@@ -737,6 +737,27 @@ with st.container(border=True):
     k2.button("Tambah 10%", on_click=kali_momen, args=(1.1,), width="stretch")
     k3.button("Pakai momen izin", on_click=ke_momen_izin, width="stretch", type="primary")
     k4.button("Atur ulang", on_click=set_momen, args=(DEF_M[jenis],), width="stretch")
+with st.expander("Belum tahu nilai momen? Hitung dari beban dan panjang balok"):
+    KASUS = {"Dua tumpuan, beban di tengah": ("P (kN)", lambda w, L: w * L / 4),
+             "Dua tumpuan, beban merata": ("q (kN/m)", lambda w, L: w * L**2 / 8),
+             "Kantilever, beban di ujung": ("P (kN)", lambda w, L: w * L),
+             "Kantilever, beban merata": ("q (kN/m)", lambda w, L: w * L**2 / 2)}
+    kasus = st.selectbox("Bentuk pembebanan", list(KASUS))
+    satuan, rumus = KASUS[kasus]
+    h1_, h2_ = st.columns(2)
+    beban = h1_.number_input(f"Besar beban {satuan}", min_value=0.0, value=10.0)
+    bentang = h2_.number_input("Panjang balok (m)", min_value=0.1, value=4.0)
+    m_hit = rumus(beban, bentang)
+    st.write(f"Momen maksimum = **{m_hit:,.2f} kN·m** (berat sendiri balok belum termasuk).")
+    if jenis == 5:
+        st.caption("Untuk beton bertulang, masukkan beban yang sudah dikalikan faktor beban.")
+    st.button("Gunakan momen ini", on_click=set_momen, args=(m_hit,), disabled=m_hit <= 0)
+
+with st.expander("Cara pakai"):
+    st.markdown("1. Di panel kiri, pilih bentuk penampang, material, dan ukuran (dalam mm).\n"
+                "2. Isi momen, atau hitung dari beban di atas.\n"
+                "3. Baca kesimpulan AMAN atau TIDAK AMAN.")
+
 data.append(M_kNm)
 
 LABEL = {1: ["b", "h", "M"], 2: ["B", "H", "tf", "tw", "M"], 3: ["bf", "tf", "tw", "hw", "M"],
@@ -1043,19 +1064,24 @@ def animasikan(fig):
 # TAMPILAN UTAMA
 # ------------------------------------------------------------------
 if S["aman"]:
-    st.success(f"**AMAN** — DCR maks = {S['dcr_maks']:.3f} (≤ 1.000)")
+    st.success(f"**AMAN terhadap lentur.** Terpakai {S['dcr_maks']:.0%} dari batas. "
+               f"Momen terbesar yang diizinkan sekitar {M_izin:,.2f} kN·m.")
+elif S["dcr_maks"] > 1:
+    st.error(f"**TIDAK AMAN.** Terpakai {S['dcr_maks']:.0%} dari batas. Coba tambah tinggi penampang, "
+             "pilih material yang lebih kuat, atau kurangi beban.")
 else:
-    st.error(f"**TIDAK AMAN** — DCR maks = {S['dcr_maks']:.3f} (> 1.000) atau ada pemeriksaan yang gagal")
+    st.error("**TIDAK AMAN.** Ada syarat yang belum terpenuhi. Lihat tab Status keamanan.")
+st.caption("Pemeriksaan ini hanya untuk lentur, belum mencakup geser dan lendutan.")
 
 c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("DCR maks", f"{S['dcr_maks']:.3f}", border=True,
+c1.metric("Rasio pakai (DCR)", f"{S['dcr_maks']:.3f}", border=True,
           delta=f"{(1 - S['dcr_maks']) * 100:+.0f}% sisa kapasitas",
           delta_color="normal" if S["dcr_maks"] <= 1 else "inverse",
           help="Rasio tegangan atau kapasitas. Harus ≤ 1.")
 c2.metric("Faktor keamanan", "∞" if np.isinf(S["safety_factor"]) else f"{S['safety_factor']:.2f}", border=True)
-c3.metric("Momen izin (kN·m)", f"{M_izin:,.2f}", border=True)
-c4.metric("Luas A (mm²)", f"{R['A']:,.0f}", border=True)
-c5.metric("Ix (×10⁶ mm⁴)", f"{Ix / 1e6:,.2f}", border=True)
+c3.metric("Momen izin (kN·m)", f"{M_izin:,.2f}", border=True, help="Momen terbesar yang masih diizinkan.")
+c4.metric("Luas A (mm²)", f"{R['A']:,.0f}", border=True, help="Luas potongan balok.")
+c5.metric("Ix (×10⁶ mm⁴)", f"{Ix / 1e6:,.2f}", border=True, help="Momen inersia: makin besar, makin kaku.")
 st.progress(min(float(S["dcr_maks"]), 1.0), text=f"Kapasitas terpakai {S['dcr_maks']:.0%}")
 
 tab1, tab2, tab3, tab4 = st.tabs(["Diagram", "Status keamanan", "Sensitivitas", "Ringkasan & unduh"])
