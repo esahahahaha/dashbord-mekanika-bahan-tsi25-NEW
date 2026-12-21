@@ -619,7 +619,7 @@ import streamlit as st
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-st.set_page_config(page_title="Dashboard Mekanika Bahan", layout="wide")
+st.set_page_config(page_title="Dashboard Mekanika Bahan", layout="wide", page_icon="🏗️")
 
 JENIS = {1: "Persegi", 2: "Balok I", 3: "Balok T",
          4: "Komposit 2 Lapis (Transformasi)",
@@ -958,6 +958,52 @@ def fig_rc(o, yp):
 
 
 # ------------------------------------------------------------------
+# INTERAKTIVITAS DIAGRAM
+# ------------------------------------------------------------------
+KONFIG = {"scrollZoom": True, "displaylogo": False,
+          "toImageButtonOptions": {"filename": "diagram_tegangan", "scale": 3},
+          "modeBarButtonsToAdd": ["drawline", "eraseshape"]}
+
+
+def haluskan(fig):
+    """Geser dengan drag, zoom dengan scroll, garis bantu mengikuti kursor."""
+    fig.update_layout(dragmode="pan", hoverlabel=dict(font_size=14))
+    fig.update_yaxes(showspikes=True, spikemode="across", spikesnap="cursor",
+                     spikethickness=1, spikedash="dot")
+
+
+def animasikan(fig):
+    """Animasi beban 0-150% M. Valid untuk elastis linier: tegangan sebanding dengan M."""
+    idx = [i for i, t in enumerate(fig.data)
+           if t.xaxis == "x2" and t.x is not None and any(v is not None for v in t.x)]
+    faktor = [k / 10 for k in range(16)]
+    frames = []
+    for f in faktor:
+        isi = []
+        for i in idx:
+            t = fig.data[i]
+            x = np.asarray(t.x, dtype=float) * f
+            tr = go.Scatter(x=x)
+            if t.mode and "text" in t.mode:
+                tr.text = [f"{v:+.2f} MPa" for v in x]
+            isi.append(tr)
+        frames.append(go.Frame(name=f"{f:.1f}", data=isi, traces=idx))
+    fig.frames = frames
+    gerak = dict(frame=dict(duration=120, redraw=False), transition=dict(duration=100))
+    fig.update_layout(
+        height=700, margin=dict(t=120, b=110), legend=dict(y=1.08, yanchor="bottom"),
+        updatemenus=[dict(type="buttons", x=0, y=-0.14, xanchor="left", yanchor="top",
+                          showactive=False,
+                          buttons=[dict(label="▶ Animasi beban", method="animate",
+                                        args=[None, dict(gerak, mode="immediate")])])],
+        sliders=[dict(active=10, x=0.22, len=0.78, y=-0.11,
+                      currentvalue=dict(prefix="Beban: "),
+                      steps=[dict(label=f"{f * M_kNm:.3g}", method="animate",
+                                  args=[[f"{f:.1f}"], dict(gerak, mode="immediate")])
+                             for f in faktor])])
+
+
+# ------------------------------------------------------------------
 # TAMPILAN UTAMA
 # ------------------------------------------------------------------
 st.title("Dashboard Mekanika Bahan")
@@ -970,27 +1016,36 @@ else:
     st.error(f"❌ **TIDAK AMAN** — DCR maks = {S['dcr_maks']:.3f} (> 1.000) atau ada pemeriksaan yang gagal")
 
 c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("DCR maks", f"{S['dcr_maks']:.3f}")
-c2.metric("Faktor keamanan (SF)", "∞" if np.isinf(S["safety_factor"]) else f"{S['safety_factor']:.2f}")
-c3.metric("Momen izin maks", f"{M_izin:,.2f} kN·m")
-c4.metric("Luas A", f"{R['A']:,.0f} mm²")
-c5.metric("Ix", f"{Ix / 1e6:,.2f} ×10⁶ mm⁴")
+c1.metric("DCR maks", f"{S['dcr_maks']:.3f}", border=True,
+          delta=f"{(1 - S['dcr_maks']) * 100:+.0f}% sisa kapasitas",
+          delta_color="normal" if S["dcr_maks"] <= 1 else "inverse",
+          help="Rasio tegangan atau kapasitas. Harus ≤ 1.")
+c2.metric("Faktor keamanan", "∞" if np.isinf(S["safety_factor"]) else f"{S['safety_factor']:.2f}", border=True)
+c3.metric("Momen izin (kN·m)", f"{M_izin:,.2f}", border=True)
+c4.metric("Luas A (mm²)", f"{R['A']:,.0f}", border=True)
+c5.metric("Ix (×10⁶ mm⁴)", f"{Ix / 1e6:,.2f}", border=True)
+st.progress(min(float(S["dcr_maks"]), 1.0), text=f"Kapasitas terpakai {S['dcr_maks']:.0%}")
 
-tab1, tab2, tab3, tab4 = st.tabs(["Diagram", "Status Keamanan", "Sensitivitas", "Ringkasan & Unduh"])
+tab1, tab2, tab3, tab4 = st.tabs(["📈 Diagram", "🛡️ Status keamanan", "🎚️ Sensitivitas", "📋 Ringkasan & unduh"])
 
 # ---------------------------- TAB 1 -------------------------------
 with tab1:
-    with st.expander("Opsi tampilan & titik tinjau", expanded=True):
+    with st.expander("Opsi tampilan & titik tinjau", expanded=False):
         a1, a2, a3, a4, a5 = st.columns(5)
-        o = dict(na=a1.checkbox("Garis netral", True),
-                 iz=a2.checkbox("Batas leleh εy" if jenis == 5 else "Batas tegangan izin", True),
-                 lb=a3.checkbox("Label nilai", True),
-                 sk=a4.checkbox("Sengkang (ilustrasi)", True) if jenis == 5 else False)
+        o = dict(na=a1.toggle("Garis netral", True),
+                 iz=a2.toggle("Batas leleh εy" if jenis == 5 else "Batas tegangan izin", True),
+                 lb=a3.toggle("Label nilai", True),
+                 sk=a4.toggle("Sengkang (ilustrasi)", True) if jenis == 5 else False)
         yp = None
-        if a5.checkbox("Titik tinjau (serat)", False):
+        if a5.toggle("Titik tinjau (serat)", False):
             yp = st.slider("Posisi y dari sisi bawah (mm)", 0.0, float(H), float(H) / 2, step=float(H) / 200)
     fig_utama = fig_rc(o, yp) if jenis == 5 else fig_lentur(o, yp)
-    tampil(fig_utama)
+    haluskan(fig_utama)
+    if jenis != 5:
+        animasikan(fig_utama)
+    tampil(fig_utama, config=KONFIG)
+    st.caption("Scroll untuk zoom, drag untuk geser, klik dua kali untuk reset. "
+               "Klik legenda untuk menyembunyikan garis.")
     if yp is not None:
         if jenis == 5:
             eps = -rc["ecu"] * (yp - rc["yb"]) / rc["c"]
