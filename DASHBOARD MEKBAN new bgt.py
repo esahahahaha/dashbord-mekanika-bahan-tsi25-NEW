@@ -691,7 +691,7 @@ elif jenis == 4:
     b2, h2 = num("Lebar b2 (mm)", 100), num("Tinggi h2 (mm)", 10)
     data, mat = [b1, h1, m1["E"], b2, h2, m2["E"]], (m1, m2)
 elif jenis == 5:
-    st.sidebar.subheader("Geometri & Mutu")
+    st.sidebar.subheader("Dimensi & Mutu")
     b, h = num("Lebar balok b (mm)", 300), num("Tinggi balok h (mm)", 500)
     dp = num("Jarak pusat tulangan ke tepi dp (mm)", 60)
     fc, fy = num("Mutu beton f'c (MPa)", 25), num("Mutu baja fy (MPa)", 400)
