@@ -683,7 +683,7 @@ elif jenis == 3:
     data = [num("Lebar sayap bf (mm)", 400), num("Tebal sayap tf (mm)", 60),
             num("Tebal badan tw (mm)", 80), num("Tinggi badan hw (mm)", 300)]
 elif jenis == 4:
-    st.sidebar.title("Input Perhitungan")
+    st.sidebar.title("Input Dimensi dan Material")
     st.sidebar.subheader("Material 1 (bawah / acuan)")
     m1 = pilih_mat("Material 1", "m1", custom=False, default=10)
     b1, h1 = num("Lebar b1 (mm)", 100), num("Tinggi h1 (mm)", 200)
