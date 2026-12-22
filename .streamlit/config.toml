@@ -1,11 +1,11 @@
 [theme]
 base = "light"
-primaryColor = "#1d6fd1"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#eaf3fc"
-textColor = "#14324f"
+primaryColor = "#c2410c"
+backgroundColor = "#fdfcfb"
+secondaryBackgroundColor = "#f5efe6"
+textColor = "#292524"
 
 [theme.sidebar]
-backgroundColor = "#dcebfa"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#14324f"
+backgroundColor = "#efe6d8"
+secondaryBackgroundColor = "#fdfcfb"
+textColor = "#292524"
